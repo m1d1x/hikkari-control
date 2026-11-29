@@ -541,6 +541,13 @@ func (s *Service) SuspectBox(ctx context.Context, box, reason string) (relays, h
 	} else if lb.retired {
 		return 0, 0, fmt.Errorf("%w: %s", ErrBoxRetired, box)
 	}
+	// Whatever opened the incident, a machine carrying the cascade is not
+	// evicted on suspicion (cascade_guard.go): its grants are the core's keys.
+	if carriers, err := cascadeCarriersOf(ctx, tx); err != nil {
+		return 0, 0, err
+	} else if carriers[box] {
+		return 0, 0, fmt.Errorf("%w: %s: %s", ErrRejected, box, cascadeCarrierNote)
+	}
 	rows, err := tx.Query(ctx, evictBoxRelays, box)
 	if err != nil {
 		return 0, 0, err

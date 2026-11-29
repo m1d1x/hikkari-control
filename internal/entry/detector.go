@@ -208,8 +208,17 @@ func (s *Service) Detect(ctx context.Context) (opened, closed int, err error) {
 	if err != nil {
 		return 0, 0, err
 	}
+	// A machine that carries the cascade is judged by the trunk, not by its
+	// relay's probes (cascade_guard.go).
+	carriers, err := cascadeCarriersOf(ctx, s.pool)
+	if err != nil {
+		return 0, 0, err
+	}
 	byBox := map[string][]PoolRelay{}
 	for _, r := range relays {
+		if carriers[r.Box] {
+			continue
+		}
 		byBox[r.Box] = append(byBox[r.Box], r)
 	}
 
@@ -312,6 +321,17 @@ func (s *Service) Detect(ctx context.Context) (opened, closed int, err error) {
 		// for minutes, which reads here as "no evidence" and would close the
 		// incident in the middle of curing it.
 		if inc.Status == IncidentActing {
+			continue
+		}
+		// Opened before the machine became a carrier of the cascade: nothing
+		// the probes say about it holds, and «the machine left the pool» below
+		// would be untrue.
+		if carriers[inc.Box] {
+			if err := s.Close(ctx, inc.ID, IncidentResolved, cascadeCarrierNote, inc.CostCents); err != nil {
+				applog.Error(ctx, "entry", "close incident failed", applog.F("incident", inc.ID.String()), applog.F("err", err.Error()))
+				continue
+			}
+			closed++
 			continue
 		}
 		if inc.Evidence["source"] == "downdetector" && nodeEvidence[inc.Box] == nil {
