@@ -33,7 +33,24 @@ type tcpSample struct {
 	RTT, RTTVar           time.Duration
 	Retrans, Lost, Unack  int64
 	Cwnd, SegsOut, SegsIn int64
+	// State is tcpi_state (linux/tcp.h): TCP_ESTABLISHED and the rest.
+	State uint8
 }
+
+// The socket states of linux/tcp.h a client's socket still carries data in.
+const (
+	tcpEstablished = 1
+	tcpCloseWait   = 8
+)
+
+// carriesData says whether the socket still carries data to a peer that acks
+// it (ESTABLISHED, CLOSE_WAIT). Past its own FIN (FIN_WAIT1, CLOSING,
+// LAST_ACK) what it sends again is that FIN to a peer that may be gone: a
+// client whose NAT forgot the connection answers nothing and the kernel
+// resends the FIN for minutes. That is nobody's lost traffic; a leg that
+// counted it read 92% on 3.12 with 16 live sockets beside 355 such (the pipe
+// counts the same way, hikkari-protocol sys::TcpInfo::carries_data).
+func (s tcpSample) carriesData() bool { return s.State == tcpEstablished || s.State == tcpCloseWait }
 
 func clientTCP(c net.Conn) (tcpSample, bool) {
 	sc, ok := c.(syscall.Conn)
