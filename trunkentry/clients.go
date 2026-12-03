@@ -14,6 +14,10 @@ package main
 //   - rtt_p50, rtt_p90: the kernel's smoothed round trip of each socket that
 //     sent in the minute, in ms, across the sockets.
 //
+// Only sockets that still carry data count in segs, retrans and the round
+// trips (tcpSample.carriesData): one past its own FIN resends only the FIN,
+// to a client that may be gone. conns still counts every socket held.
+//
 // The UDP channel of the clients (QUIC datagrams) is the client's cipher end
 // to end: the entry sees no loss in it, so it is not here.
 //
@@ -84,7 +88,9 @@ func (c *clientConn) Close() error {
 // addLocked counts what a socket did since its last reading.
 func (l *clientLegs) addLocked(last, now tcpSample) {
 	segs := now.SegsOut - last.SegsOut
-	if segs <= 0 {
+	// A socket past its own FIN only resends that FIN, to a client that may
+	// be gone (tcpSample.carriesData): not the leg's loss.
+	if segs <= 0 || !now.carriesData() {
 		return
 	}
 	l.segs += segs
