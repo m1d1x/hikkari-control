@@ -56,8 +56,18 @@ func (s *Service) SetCountryProfiles(ctx context.Context, name string, on bool) 
 	return nil
 }
 
+// The names of the country profiles, as a subscriber reads them.
+const (
+	countryNL = "🇳🇱 нидерланды"
+	countryDE = "🇩🇪 германия"
+)
+
 // deEntries is entries= of the DE link (v1.07): the further entries at their DE
 // country's port, "" for none.
+//
+// The two profiles are named by their country alone, in lower case
+// ("нидерланды", "германия", the owner's 3.12): the choice a subscriber makes
+// is the country, and the relay's number says nothing to them.
 func (p countryPorts) links(nl, deEntries string) []string {
 	if p.de == 0 {
 		return []string{nl}
@@ -71,9 +81,10 @@ func (p countryPorts) links(nl, deEntries string) []string {
 	q.Set("sni", p.sni)
 	q.Set("egress", "nl")
 	u.RawQuery = q.Encode()
+	u.Fragment = countryNL
 	nl = u.String()
 	u.Host = net.JoinHostPort(host, strconv.Itoa(p.de))
-	u.Fragment = "🇩🇪 Германия"
+	u.Fragment = countryDE
 	q.Set("egress", "de")
 	if deEntries == "" {
 		q.Del("entries")

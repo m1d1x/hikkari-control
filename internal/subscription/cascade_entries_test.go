@@ -144,6 +144,10 @@ func TestTheDEProfileNamesFurtherEntriesAtTheirDEPorts(t *testing.T) {
 		second.Port() != "8444" || second.Query().Get("egress") != "de" {
 		t.Fatalf("NL %s, DE %s", links[0], links[1])
 	}
+	// The profiles are named by their country alone, in lower case.
+	if first.Fragment != "🇳🇱 нидерланды" || second.Fragment != "🇩🇪 германия" {
+		t.Fatalf("names %q and %q", first.Fragment, second.Fragment)
+	}
 	if de, _ := url.Parse(countryPorts{de: 8444}.links(nl, "")[1]); de.Query().Has("entries") {
 		t.Fatalf("a DE link with no DE entries kept NL's: %s", de)
 	}
