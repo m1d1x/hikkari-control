@@ -315,7 +315,7 @@ func (s *Service) LinksFor(ctx context.Context, token, engine string) ([]string,
 	if err != nil {
 		return nil, err
 	}
-	return s.links(ctx, account, engine, awgCaps{}, 0, false, false, false, false, false)
+	return s.links(ctx, account, engine, awgCaps{}, 0, false, false, false, false, false, false)
 }
 
 // featuresHeader is how a client says what it can dial beyond what every client
@@ -382,8 +382,11 @@ func networkOf(h http.Header) uint32 {
 // client is given hikkari+v1:// links. hikkariDup: it speaks v1.02 too (feature
 // "hikkari-dup") and its links say dup=1. hikkariEntries: it dials several
 // entries of a cascade (feature "hikkari-entries", protocol v1.07) and a
-// cascade link names its further entries.
-func (s *Service) links(ctx context.Context, account uuid.UUID, engine string, awg awgCaps, asn uint32, naive, hikkari, hikkariDup, countryEgress, hikkariEntries bool) ([]string, error) {
+// cascade link names its further entries. entriesApart: it keeps a call on one
+// of them (feature "hikkari-entries-apart", v1.09); a client that does not
+// would send a call to two relays at once when the entries stand apart, so it
+// is given entry 0 alone.
+func (s *Service) links(ctx context.Context, account uuid.UUID, engine string, awg awgCaps, asn uint32, naive, hikkari, hikkariDup, countryEgress, hikkariEntries, entriesApart bool) ([]string, error) {
 	key, err := s.accessKey(ctx, account)
 	if err != nil {
 		return nil, err
@@ -404,6 +407,9 @@ func (s *Service) links(ctx context.Context, account uuid.UUID, engine string, a
 	via, err := s.cascadeOf(ctx, account)
 	if err != nil {
 		return nil, err
+	}
+	if via != nil && via.apart && !entriesApart {
+		hikkariEntries = false
 	}
 	var countries countryPorts
 	if via != nil && countryEgress && hikkari && engine != "xray" {
@@ -574,7 +580,7 @@ func (s *Service) Handler() http.HandlerFunc {
 			return
 		}
 		if err == nil {
-			links, err = s.links(r.Context(), account, engine, wantsAwg(r.Header), networkOf(r.Header), hasNaiveFeature(r.Header), hasFeature(r.Header, "hikkari"), hasFeature(r.Header, "hikkari-dup"), hasFeature(r.Header, "hikkari-country-egress"), hasFeature(r.Header, "hikkari-entries"))
+			links, err = s.links(r.Context(), account, engine, wantsAwg(r.Header), networkOf(r.Header), hasNaiveFeature(r.Header), hasFeature(r.Header, "hikkari"), hasFeature(r.Header, "hikkari-dup"), hasFeature(r.Header, "hikkari-country-egress"), hasFeature(r.Header, "hikkari-entries"), hasFeature(r.Header, "hikkari-entries-apart"))
 		}
 		if err != nil {
 			applog.Error(r.Context(), "subscription", "batch failed", applog.F("err", err.Error()))

@@ -93,6 +93,32 @@ func TestACascadeLinkNamesItsFurtherEntriesForAClientThatDialsThem(t *testing.T)
 		t.Fatalf("link %s, entries %q", u, got)
 	}
 
+	if u.Query().Has("apart") {
+		t.Fatalf("entries that share a relay are said to be apart: %s", u)
+	}
+
+	// An entry with a standby receiver may stand on another relay than its
+	// neighbour (v1.09): the link says so, and a client that cannot keep a
+	// call on one entry gets entry 0 alone.
+	if _, err := pool.Exec(ctx, `INSERT INTO trunk_entries (entry_box, exit_box, forward, members, receivers)
+		VALUES ('ruin2', 'unl1', '{"9443": 443}', 1, '{ruin3}')`); err != nil {
+		t.Fatal(err)
+	}
+	unstand := func() {
+		if _, err := pool.Exec(ctx, `DELETE FROM trunk_entries WHERE entry_box = 'ruin2'`); err != nil {
+			t.Error(err)
+		}
+	}
+	t.Cleanup(unstand)
+	if u := get("hikkari, hikkari-dup, hikkari-entries"); u.Query().Has("entries") || u.Query().Has("apart") || u.Host != "192.0.2.10:8443" {
+		t.Fatalf("a client that copies calls by every entry got entries apart: %s", u)
+	}
+	if u := get("hikkari, hikkari-dup, hikkari-entries, hikkari-entries-apart"); u.Query().Get("apart") != "1" ||
+		u.Query().Get("entries") != "203.0.113.20:9443,203.0.113.30:443" {
+		t.Fatalf("entries apart: %s", u)
+	}
+	unstand()
+
 	if err := s.DropCascadeEntry(ctx, name, "ruin2"); err != nil {
 		t.Fatal(err)
 	}
