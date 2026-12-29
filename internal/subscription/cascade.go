@@ -43,6 +43,9 @@ type cascade struct {
 	// more are the further entries (v1.07, 090_cascade_entries.sql), in the
 	// link's order after this one.
 	more []cascadeEntry
+	// apart: an entry of this cascade picks its receiver among several by
+	// itself, so two entries may stand on different relays (v1.09).
+	apart bool
 }
 
 // cascadeEntry is a further entry of a cascade: where a link dials it, the
@@ -84,6 +87,14 @@ func (s *Service) cascadeOf(ctx context.Context, account uuid.UUID) (*cascade, e
 	}
 	if c.more, err = s.cascadeEntriesOf(ctx, account, exitBox); err != nil {
 		return nil, err
+	}
+	if len(c.more) > 0 {
+		if err := s.pool.QueryRow(ctx, `
+			SELECT EXISTS (SELECT 1 FROM trunk_entries WHERE cardinality(receivers) > 0 AND entry_box IN (
+				SELECT entry_box FROM entry_cascades WHERE account_id = $1
+				UNION SELECT entry_box FROM entry_cascade_entries WHERE account_id = $1))`, account).Scan(&c.apart); err != nil {
+			return nil, fmt.Errorf("subscription: cascade receivers: %w", err)
+		}
 	}
 	return c, nil
 }
@@ -151,7 +162,7 @@ func (s *Service) cascadeVia(ctx context.Context, exitBox, entryBox string, port
 //
 // entries puts the further entries that reach rec's relay on the link
 // (v1.07): only for a client that said it dials them, as an older one refuses
-// a link with a parameter it does not know.
+// a link with a parameter it does not know. Entries apart say apart=1 (v1.09).
 func (c *cascade) link(rec entry.RelayRecord, label string, dup, entries bool) (string, bool) {
 	if rec.Proto != entry.ProtoHikkari || !c.relays[rec.Name] {
 		return "", false
@@ -174,6 +185,9 @@ func (c *cascade) link(rec entry.RelayRecord, label string, dup, entries bool) (
 		if more := c.entries(rec.Name, false); more != "" {
 			q := u.Query()
 			q.Set("entries", more)
+			if c.apart {
+				q.Set("apart", "1")
+			}
 			u.RawQuery = q.Encode()
 		}
 	}

@@ -88,6 +88,7 @@ func (p countryPorts) links(nl, deEntries string) []string {
 	q.Set("egress", "de")
 	if deEntries == "" {
 		q.Del("entries")
+		q.Del("apart")
 	} else {
 		q.Set("entries", deEntries)
 	}
